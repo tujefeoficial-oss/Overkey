@@ -1,9 +1,11 @@
 """Ventana de polling rate."""
 
+import ctypes
 import hashlib
+import ntpath
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import usb
 
@@ -76,6 +78,38 @@ class PollingWindow(tk.Toplevel):
             return
         self.developer.destroy()
         self._add_rates(usb.DEVELOPER_RATES)
+        ttk.Button(self, text="Forzar máximo…",
+                   command=self.force_max).pack(anchor="w", pady=(8, 0))
+
+    def force_max(self):
+        index = self.box.current()
+        if not 0 <= index < len(self.keyboards):
+            messagebox.showinfo(
+                "Overkey", "No hay un teclado USB detectado.", parent=self)
+            return
+        keyboard = self.keyboards[index]
+        hz = usb.max_hz(keyboard.speed)
+        self.wanted.set(hz)
+        self.show()
+        if not messagebox.askokcancel("Forzar máximo", (
+                f"El tope de la conexión de tu teclado es {hz} Hz.\n\n"
+                "Forzarlo puede dejar el teclado sin responder. Ten a mano "
+                "un mouse.\n\nElige ahora el Setup.exe de hidusbf. En su "
+                f"ventana: selecciona el teclado (VID {keyboard.vid:04X} "
+                f"PID {keyboard.pid:04X}), marca «Filter On Device», elige "
+                f"{hz} y pulsa «Restart»."), parent=self):
+            return
+        path = filedialog.askopenfilename(
+            parent=self, title="Setup.exe de hidusbf",
+            filetypes=[("Setup.exe", "Setup.exe")])
+        if not path:
+            return
+        path = ntpath.normpath(path)
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", path, None, ntpath.dirname(path), 1)
+        if result <= 32:
+            messagebox.showerror(
+                "Overkey", "No se pudo abrir hidusbf.", parent=self)
 
     def _label(self, color):
         label = tk.Label(self, bg=BG, fg=color, justify="left",

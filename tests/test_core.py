@@ -121,6 +121,8 @@ class AdvancedTests(unittest.TestCase):
         self.assertFalse(is_developer_key("otra"))
         self.assertEqual(usb.advice(1000, 8000, usb.FULL_SPEED)[0], "peligro")
         self.assertEqual(usb.advice(8000, 8000, usb.HIGH_SPEED)[0], "ok")
+        self.assertEqual(usb.max_hz(usb.FULL_SPEED), 1000)
+        self.assertEqual(usb.max_hz(usb.HIGH_SPEED), 8000)
 
 
 class UsbTests(unittest.TestCase):

@@ -48,6 +48,11 @@ def keyboard_interval(config):
     return min(found) if found else None
 
 
+def max_hz(speed):
+    """Tope que permite la conexión USB, no una garantía del teclado."""
+    return 8000 if speed >= HIGH_SPEED else 1000
+
+
 def advice(native_hz, wanted_hz, speed=FULL_SPEED):
     """Devuelve (nivel, texto) para la tasa que se quiere usar."""
     if wanted_hz > 1000 and speed < HIGH_SPEED:
