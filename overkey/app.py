@@ -21,6 +21,10 @@ TYPE_TOGGLE, TYPE_MODTAP = "(alternar una tecla…)", "(tocar / mantener…)"
 FN_CHOICE = "(tecla Fn: activa la capa)"
 ASKED = (TYPE_TEXT, TYPE_COMBO, TYPE_TOGGLE, TYPE_MODTAP)
 PRESSED = "#4ade80"
+GD_PROFILE, GD_EXE = "Geometry Dash", "geometrydash.exe"
+# Solo quita las teclas que te sacan del juego. Las de salto (Espacio, ↑, W)
+# quedan intactas: pasar directo es lo más rápido que puede hacer Overkey.
+GD_MAPPING = {"WinIzq": None, "WinDer": None}
 
 
 class App:
@@ -138,6 +142,8 @@ class App:
                    command=self.link_app).pack(side="left", padx=4)
         ttk.Button(tools, text="Quitar vínculos",
                    command=self.unlink_apps).pack(side="left")
+        ttk.Button(tools, text="Modo GD",
+                   command=self.gd_mode).pack(side="left", padx=4)
         self.tester_label = tk.Label(tools, bg=BG, fg=PRESSED)
         self.tester_label.pack(side="right")
         self.links_label = tk.Label(self.root, bg=BG, fg="#8b90a0")
@@ -404,6 +410,23 @@ class App:
     def unlink_apps(self):
         self.apps = {a: p for a, p in self.apps.items() if p != self.active}
         self._save()
+
+    def gd_mode(self):
+        """Perfil ligero que se activa solo al jugar Geometry Dash."""
+        self.profiles.setdefault(GD_PROFILE, dict(GD_MAPPING))
+        self.apps[GD_EXE] = GD_PROFILE
+        if not self.engine.enabled:
+            self.toggle()
+        self._save()
+        messagebox.showinfo("Modo GD", (
+            "Listo. Al abrir Geometry Dash se usa el perfil «Geometry Dash»: "
+            "tecla Windows bloqueada y saltos sin cambios.\n\n"
+            "En el juego y la PC revisa:\n"
+            "• Opciones: activa «Click Between Steps».\n"
+            "• Pon el monitor en su máxima frecuencia.\n"
+            "• Usa el teclado por cable.\n"
+            "• Cierra programas que no necesites.\n\n"
+            "Si envías récords, revisa las reglas de esa lista."))
 
     def new_profile(self):
         name = simpledialog.askstring("Nuevo perfil", "Nombre:",

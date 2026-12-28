@@ -22,6 +22,8 @@ Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
   **Forzar máximo**, que abre hidusbf e indica el tope de la conexión.
 - Inicio con Windows (activado al abrirlo; se quita con la casilla). Arranca
   minimizado y recuerda si estaba activado.
+- **Modo GD:** perfil automático para Geometry Dash que bloquea la tecla
+  Windows y deja las teclas de salto sin cambios.
 - Atajo de emergencia: **Ctrl + Alt + F12** desactiva el programa.
 
 ## Cómo usarlo
