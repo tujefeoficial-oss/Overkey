@@ -1,0 +1,27 @@
+name: Crear Overkey.exe
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pruebas
+        run: python -m unittest -v
+      - name: Comprobar que la app arranca
+        run: python main.py --selftest
+        timeout-minutes: 2
+      - name: Crear el ejecutable
+        run: |
+          pip install pyinstaller
+          pyinstaller --onefile --windowed --name Overkey main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Overkey-windows
+          path: dist/Overkey.exe
