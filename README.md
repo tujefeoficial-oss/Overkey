@@ -4,7 +4,8 @@ Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
 
 ## Qué hace la versión 0.3
 
-- Teclado en pantalla: clic en una tecla y eliges su nueva función.
+- Teclado en pantalla: arrastra una tecla sobre otra para que la segunda haga
+  lo mismo (↑ sobre W: W funciona como ↑), o haz clic y elige la función.
 - Desactivar teclas (por ejemplo, la de Windows al jugar).
 - Varios perfiles, guardados en `%APPDATA%\Overkey`.
 - Macros: una tecla escribe un texto o lanza un atajo (Ctrl+C, etc.).

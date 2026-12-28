@@ -93,6 +93,7 @@ class App:
             self.root, width=int(width * UNIT) + 4,
             height=len(ROWS) * UNIT + 4, bg=BG, highlightthickness=0)
         self.canvas.pack(padx=12, pady=12)
+        self.drag = None             # (tecla arrastrada, x, y) al pulsar
         for r, row in enumerate(ROWS):
             x = 0.0
             for item in row:
@@ -105,7 +106,8 @@ class App:
         bottom = tk.Frame(self.root, bg=BG)
         bottom.pack(fill="x", padx=12, pady=(0, 6))
         self.selected_label = tk.Label(
-            bottom, text="Haz clic en una tecla", bg=BG, fg=ACCENT)
+            bottom, text="Arrastra una tecla sobre otra, o haz clic",
+            bg=BG, fg=ACCENT)
         self.selected_label.pack(side="left")
         self.choices = {ORIGINAL: ORIGINAL, OFF: None,
                         TYPE_TEXT: TYPE_TEXT, TYPE_COMBO: TYPE_COMBO,
@@ -147,8 +149,56 @@ class App:
             x0 + (key.width * UNIT - 4) / 2, y0 + (UNIT - 4) / 2,
             fill=KEY_FG, font=("Segoe UI", 8), justify="center",
             tags=(tag, "text"))
-        self.canvas.tag_bind(tag, "<Button-1>",
-                             lambda e, k=key.id: self.select(k))
+        self.canvas.tag_bind(tag, "<ButtonPress-1>",
+                             lambda e, k=key.id: self.drag_start(k, e))
+        self.canvas.tag_bind(tag, "<B1-Motion>", self.drag_move)
+        self.canvas.tag_bind(tag, "<ButtonRelease-1>", self.drag_end)
+
+    # --- Arrastrar y soltar -------------------------------------------
+    def key_at(self, x, y):
+        for item in reversed(self.canvas.find_overlapping(x, y, x, y)):
+            for tag in self.canvas.gettags(item):
+                if tag.startswith("key:"):
+                    return tag[4:]
+        return None
+
+    def drag_start(self, key_id, event):
+        self.drag = (key_id, event.x, event.y)
+
+    def drag_move(self, event):
+        if not self.drag:
+            return
+        key_id, x, y = self.drag
+        self.canvas.delete("ghost")
+        if abs(event.x - x) + abs(event.y - y) < 8:
+            return
+        self.canvas.configure(cursor="hand2")
+        text = self.canvas.create_text(
+            event.x, event.y - 20, text=KEYS[key_id].label, fill=BG,
+            font=("Segoe UI", 10, "bold"), tags="ghost")
+        x0, y0, x1, y1 = self.canvas.bbox(text)
+        back = self.canvas.create_rectangle(
+            x0 - 8, y0 - 4, x1 + 8, y1 + 4, fill=ACCENT, outline=ACCENT,
+            tags="ghost")
+        self.canvas.tag_lower(back, text)
+
+    def drag_end(self, event):
+        if not self.drag:
+            return
+        source, x, y = self.drag
+        self.drag = None
+        self.canvas.delete("ghost")
+        self.canvas.configure(cursor="")
+        destination = self.key_at(event.x, event.y)
+        if abs(event.x - x) + abs(event.y - y) < 8 or destination == source:
+            self.select(source)
+        elif destination:
+            self.copy_key(source, destination)
+
+    def copy_key(self, source, destination):
+        """La tecla de destino pasa a funcionar como la arrastrada."""
+        self.select(destination)
+        self.assign(self._name_of(source))
 
     def _refresh(self):
         mapping = self.profiles[self.active]
