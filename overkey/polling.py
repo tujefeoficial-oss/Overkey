@@ -36,12 +36,13 @@ class PollingWindow(tk.Toplevel):
         self.resizable(False, False)
         self.finder = finder
         self.keyboards = []
+        self.unlocked = False
 
         row = tk.Frame(self, bg=BG)
         row.pack(fill="x")
         self.box = ttk.Combobox(row, state="readonly", width=44)
         self.box.pack(side="left")
-        self.box.bind("<<ComboboxSelected>>", lambda e: self.show())
+        self.box.bind("<<ComboboxSelected>>", lambda e: self.select_safe())
         ttk.Button(row, text="Buscar de nuevo",
                    command=self.search).pack(side="left", padx=(8, 0))
 
@@ -49,7 +50,6 @@ class PollingWindow(tk.Toplevel):
         self.wanted = tk.IntVar(value=500)
         self.rates = tk.Frame(self, bg=BG)
         self.rates.pack(anchor="w")
-        self._add_rates(usb.RATES)
         self.developer = ttk.Button(self, text="Modo desarrollador…",
                                     command=self.unlock)
         self.developer.pack(anchor="w", pady=(8, 0))
@@ -60,7 +60,22 @@ class PollingWindow(tk.Toplevel):
                    ).pack(anchor="w")
         self.search()
 
-    def _add_rates(self, rates):
+    def select_safe(self):
+        """Marca la tasa nativa y muestra solo las que no la superan."""
+        index = self.box.current()
+        native = (self.keyboards[index].hz
+                  if 0 <= index < len(self.keyboards) else 0)
+        rates = usb.RATES + usb.DEVELOPER_RATES
+        if not self.unlocked:
+            rates = tuple(hz for hz in rates if hz <= native)
+        self._set_rates(rates)
+        if native:
+            self.wanted.set(native)
+        self.show()
+
+    def _set_rates(self, rates):
+        for button in self.rates.winfo_children():
+            button.destroy()
         for hz in rates:
             tk.Radiobutton(
                 self.rates, text=f"{hz} Hz", value=hz, variable=self.wanted,
@@ -77,7 +92,8 @@ class PollingWindow(tk.Toplevel):
             messagebox.showerror("Overkey", "Clave incorrecta.", parent=self)
             return
         self.developer.destroy()
-        self._add_rates(usb.DEVELOPER_RATES)
+        self.unlocked = True
+        self.select_safe()
         ttk.Button(self, text="Forzar máximo…",
                    command=self.force_max).pack(anchor="w", pady=(8, 0))
 
@@ -129,7 +145,7 @@ class PollingWindow(tk.Toplevel):
             self.box.current(0)
         else:
             self.box.set("")
-        self.show()
+        self.select_safe()
 
     def show(self):
         index = self.box.current()
@@ -144,8 +160,13 @@ class PollingWindow(tk.Toplevel):
             return
         keyboard = self.keyboards[index]
         native = keyboard.hz
-        self.info.configure(text=f"Tasa nativa declarada: {native} Hz")
+        self.info.configure(
+            text=f"Máximo seguro (tasa nativa declarada): {native} Hz")
         level, text = usb.advice(native, hz, keyboard.speed)
         self.warning.configure(text=text, fg=COLORS[level])
-        if hz > 1000 and keyboard.speed < usb.HIGH_SPEED:
+        if hz == native:
+            self.steps.configure(text=(
+                "Windows usa esta tasa por defecto. Si no la cambiaste con "
+                "otro programa, no tienes que hacer nada."))
+        elif hz > 1000 and keyboard.speed < usb.HIGH_SPEED:
             self.steps.configure(text="")

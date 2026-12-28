@@ -11,7 +11,8 @@ Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
 - Macros: una tecla escribe un texto o lanza un atajo (Ctrl+C, etc.).
 - Perfil automático según el juego o programa que tengas delante.
 - Probador de teclas: ilumina lo que pulsas y cuenta cuántas detecta a la vez.
-- Polling rate: lee la tasa nativa de tu teclado USB, avisa de los riesgos y
+- Polling rate: lee la tasa nativa de tu teclado USB, la marca sola como
+  máximo seguro, avisa de los riesgos y
   explica cómo cambiarla con [hidusbf](https://github.com/LordOfMice/hidusbf).
   Overkey **no** cambia la tasa por sí mismo.
 - Capa Fn, tocar/mantener y alternar teclas.
