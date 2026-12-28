@@ -2,7 +2,7 @@
 
 Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
 
-## Qué hace la versión 0.2
+## Qué hace la versión 0.3
 
 - Teclado en pantalla: clic en una tecla y eliges su nueva función.
 - Desactivar teclas (por ejemplo, la de Windows al jugar).
@@ -13,6 +13,10 @@ Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
 - Polling rate: lee la tasa nativa de tu teclado USB, avisa de los riesgos y
   explica cómo cambiarla con [hidusbf](https://github.com/LordOfMice/hidusbf).
   Overkey **no** cambia la tasa por sí mismo.
+- Capa Fn, tocar/mantener y alternar teclas.
+- SOCD en A/D y W/S: gana la última dirección pulsada. Algunos juegos y
+  torneos lo prohíben.
+- Modo desarrollador (con clave) para elegir 2000, 4000 u 8000 Hz.
 - Atajo de emergencia: **Ctrl + Alt + F12** desactiva el programa.
 
 ## Cómo usarlo
@@ -28,6 +32,9 @@ Para ejecutarlo desde el código (Python 3.10 o superior): `python main.py`.
 
 ## Límites
 
+- Rapid trigger, punto de actuación, funciones analógicas y luces RGB dependen
+  del hardware y no están incluidos.
+
 - En programas abiertos como administrador, ejecuta Overkey también como administrador.
 - `Ctrl + Alt + Supr` y la tecla `Fn` no se pueden reasignar.
 - El teclado numérico, Pausa y las teclas multimedia todavía no aparecen.
@@ -35,6 +42,5 @@ Para ejecutarlo desde el código (Python 3.10 o superior): `python main.py`.
 
 ## Pendiente
 
-- [ ] Capas
 - [ ] Macros con pausas
 - [ ] Medir el polling rate real

@@ -1,14 +1,21 @@
 """Ventana de polling rate."""
 
+import hashlib
 import tkinter as tk
 import webbrowser
-from tkinter import ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from . import usb
 
 BG, FG = "#14161c", "#e8eaf0"
 COLORS = {"ok": "#4ade80", "aviso": "#facc15", "peligro": "#f87171"}
 HIDUSBF_URL = "https://github.com/LordOfMice/hidusbf"
+# Solo evita activarlo sin querer: el código es público.
+DEVELOPER_HASH = "3e5432820ec0f1374c11ffad155f791675d6a147ac722d22b1b620381fefb94b"
+
+
+def is_developer_key(text):
+    return hashlib.sha256(text.encode()).hexdigest() == DEVELOPER_HASH
 
 STEPS = """Para cambiarlo se usa hidusbf, un driver de otro autor:
 1. Descárgalo y abre su Setup.exe como administrador.
@@ -38,20 +45,37 @@ class PollingWindow(tk.Toplevel):
 
         self.info = self._label(FG)
         self.wanted = tk.IntVar(value=500)
-        rates = tk.Frame(self, bg=BG)
-        rates.pack(anchor="w")
-        for hz in usb.RATES:
-            tk.Radiobutton(
-                rates, text=f"{hz} Hz", value=hz, variable=self.wanted,
-                command=self.show, bg=BG, fg=FG, selectcolor=BG,
-                activebackground=BG, activeforeground=FG
-            ).pack(side="left", padx=(0, 10))
+        self.rates = tk.Frame(self, bg=BG)
+        self.rates.pack(anchor="w")
+        self._add_rates(usb.RATES)
+        self.developer = ttk.Button(self, text="Modo desarrollador…",
+                                    command=self.unlock)
+        self.developer.pack(anchor="w", pady=(8, 0))
         self.warning = self._label(FG)
         self.steps = self._label("#8b90a0")
         ttk.Button(self, text="Abrir la página de hidusbf",
                    command=lambda: webbrowser.open(HIDUSBF_URL)
                    ).pack(anchor="w")
         self.search()
+
+    def _add_rates(self, rates):
+        for hz in rates:
+            tk.Radiobutton(
+                self.rates, text=f"{hz} Hz", value=hz, variable=self.wanted,
+                command=self.show, bg=BG, fg=FG, selectcolor=BG,
+                activebackground=BG, activeforeground=FG
+            ).pack(side="left", padx=(0, 10))
+
+    def unlock(self):
+        key = simpledialog.askstring(
+            "Modo desarrollador", "Clave:", show="*", parent=self)
+        if key is None:
+            return
+        if not is_developer_key(key):
+            messagebox.showerror("Overkey", "Clave incorrecta.", parent=self)
+            return
+        self.developer.destroy()
+        self._add_rates(usb.DEVELOPER_RATES)
 
     def _label(self, color):
         label = tk.Label(self, bg=BG, fg=color, justify="left",
@@ -84,7 +108,10 @@ class PollingWindow(tk.Toplevel):
                 "inalámbricos tampoco."))
             self.warning.configure(text="")
             return
-        native = self.keyboards[index].hz
+        keyboard = self.keyboards[index]
+        native = keyboard.hz
         self.info.configure(text=f"Tasa nativa declarada: {native} Hz")
-        level, text = usb.advice(native, hz)
+        level, text = usb.advice(native, hz, keyboard.speed)
         self.warning.configure(text=text, fg=COLORS[level])
+        if hz > 1000 and keyboard.speed < usb.HIGH_SPEED:
+            self.steps.configure(text="")

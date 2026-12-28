@@ -65,6 +65,10 @@ BY_CODE = {(key.scan, key.extended): key for key in KEYS.values()}
 
 
 TEXT, COMBO = "texto:", "atajo:"
+TOGGLE, MODTAP, LAYER = "alternar:", "modtap:", "capa"
+FN = "fn:"                      # prefijo de las entradas de la capa Fn
+SOCD_PAIRS = ("A+D", "W+S")
+SOCD = "socd:"
 ALIASES = {"ctrl": "CtrlIzq", "control": "CtrlIzq", "shift": "ShiftIzq",
            "alt": "AltIzq", "win": "WinIzq", "altgr": "AltGr"}
 
@@ -77,6 +81,23 @@ def parse_combo(text):
     return None if None in parts else COMBO + "+".join(parts)
 
 
+def parse_key(text):
+    """Nombre escrito por el usuario -> id de tecla, o None."""
+    combo = parse_combo(text)
+    if not combo or "+" in combo:
+        return None
+    return combo[len(COMBO):]
+
+
+def is_entry(source, target):
+    """¿Es válida esta línea de un perfil?"""
+    if source.startswith(SOCD):
+        return source[len(SOCD):] in SOCD_PAIRS and target == "si"
+    if source.startswith(FN):
+        source = source[len(FN):]
+    return source in KEYS and is_target(target)
+
+
 def is_target(target):
     """¿Es un destino válido para una tecla?"""
     if target is None:
@@ -87,7 +108,12 @@ def is_target(target):
         return len(target) > len(TEXT)
     if target.startswith(COMBO):
         return all(part in KEYS for part in target[len(COMBO):].split("+"))
-    return target in KEYS
+    if target.startswith(TOGGLE):
+        return target[len(TOGGLE):] in KEYS
+    if target.startswith(MODTAP):
+        parts = target[len(MODTAP):].split("+")
+        return len(parts) == 2 and all(part in KEYS for part in parts)
+    return target == LAYER or target in KEYS
 
 
 def describe(key_id):

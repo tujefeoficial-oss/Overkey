@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from overkey import profiles, usb
+from overkey.polling import is_developer_key
 from overkey.engine import ALTGR_FAKE_CTRL, Engine
 from overkey.keys import BY_CODE, KEYS, parse_combo
 
@@ -72,6 +73,54 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(press(e, "A")[1], [("texto:hola", True)])
         self.assertEqual(e.stop(), [])
         self.assertIsNone(parse_combo("Ctrl+NoExiste"))
+
+
+class AdvancedTests(unittest.TestCase):
+    def test_socd_last_input_wins(self):
+        e = engine({"socd:A+D": "si"})
+        press(e, "A")
+        self.assertEqual(press(e, "D"), (False, [("A", False)]))
+        self.assertEqual(press(e, "D"), (False, []))
+        self.assertEqual(press(e, "D", False), (False, [("A", True)]))
+        self.assertEqual(press(e, "A", False), (False, []))
+
+    def test_fn_layer(self):
+        e = engine({"AltGr": "capa", "fn:I": "Arriba"})
+        self.assertEqual(press(e, "I"), (False, []))
+        press(e, "I", False)
+        press(e, "AltGr")
+        self.assertEqual(press(e, "I")[1], [("Arriba", True)])
+        press(e, "AltGr", False)
+        self.assertEqual(press(e, "I", False)[1], [("Arriba", False)])
+
+    def test_tap_and_hold(self):
+        now = [0.0]
+        e = engine({"BloqMayus": "modtap:Esc+CtrlIzq"})
+        e.clock = lambda: now[0]
+        press(e, "BloqMayus")
+        self.assertEqual(press(e, "BloqMayus", False)[1],
+                         [("Esc", True), ("Esc", False)])
+        press(e, "BloqMayus")
+        self.assertEqual(press(e, "C"),
+                         (True, [("CtrlIzq", True), ("C", True)]))
+        press(e, "C", False)
+        self.assertEqual(press(e, "BloqMayus", False)[1], [("CtrlIzq", False)])
+        press(e, "BloqMayus")
+        now[0] = 1.0
+        self.assertEqual(e.tick(), [("CtrlIzq", True)])
+        self.assertEqual(e.stop(), [("CtrlIzq", False)])
+
+    def test_toggle(self):
+        e = engine({"F1": "alternar:ShiftIzq"})
+        self.assertEqual(press(e, "F1")[1], [("ShiftIzq", True)])
+        press(e, "F1", False)
+        self.assertEqual(e.switch({}), [("ShiftIzq", False)])
+
+    def test_developer_key_and_high_rates(self):
+        self.assertTrue(is_developer_key("1234Facil"))
+        self.assertFalse(is_developer_key("otra"))
+        self.assertEqual(usb.advice(1000, 8000, usb.FULL_SPEED)[0], "peligro")
+        self.assertEqual(usb.advice(8000, 8000, usb.HIGH_SPEED)[0], "ok")
 
 
 class UsbTests(unittest.TestCase):

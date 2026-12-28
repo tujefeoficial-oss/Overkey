@@ -8,7 +8,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import __version__, profiles
 from .engine import Engine
-from .keys import COMBO, KEYS, ROWS, TEXT, Key, describe, parse_combo
+from .keys import (COMBO, FN, KEYS, LAYER, MODTAP, ROWS, SOCD, SOCD_PAIRS,
+                   TEXT, TOGGLE, Key, describe, parse_combo, parse_key)
 from .polling import PollingWindow
 
 UNIT = 48
@@ -16,6 +17,9 @@ BG, KEY_BG, KEY_FG = "#14161c", "#262a35", "#e8eaf0"
 CHANGED_BG, DISABLED_BG, ACCENT = "#7c5cff", "#8a2f3c", "#35d0ff"
 ORIGINAL, OFF = "(original)", "(desactivada)"
 TYPE_TEXT, TYPE_COMBO = "(escribir un texto…)", "(atajo, ej. Ctrl+C…)"
+TYPE_TOGGLE, TYPE_MODTAP = "(alternar una tecla…)", "(tocar / mantener…)"
+FN_CHOICE = "(tecla Fn: activa la capa)"
+ASKED = (TYPE_TEXT, TYPE_COMBO, TYPE_TOGGLE, TYPE_MODTAP)
 PRESSED = "#4ade80"
 
 
@@ -65,6 +69,24 @@ class App:
                                        command=self.toggle)
         self.toggle_button.pack(side="right")
 
+        options = tk.Frame(self.root, bg=BG)
+        options.pack(fill="x", padx=12, pady=(8, 0))
+        self.layer = tk.StringVar(value="")
+        for text, value in (("Capa base", ""), ("Capa Fn", FN)):
+            tk.Radiobutton(
+                options, text=text, value=value, variable=self.layer,
+                tristatevalue="ninguna",
+                command=self.change_layer, bg=BG, fg=KEY_FG, selectcolor=BG,
+                activebackground=BG, activeforeground=KEY_FG).pack(side="left")
+        self.socd = {}
+        for pair in reversed(SOCD_PAIRS):
+            var = self.socd[pair] = tk.BooleanVar()
+            tk.Checkbutton(
+                options, text=f"SOCD {pair.replace('+', '/')}", variable=var,
+                command=lambda p=pair: self.set_socd(p), bg=BG, fg=KEY_FG,
+                selectcolor=BG, activebackground=BG, activeforeground=KEY_FG
+            ).pack(side="right")
+
         width = max(sum(k.width if isinstance(k, Key) else k for k in row)
                     for row in ROWS)
         self.canvas = tk.Canvas(
@@ -86,10 +108,12 @@ class App:
             bottom, text="Haz clic en una tecla", bg=BG, fg=ACCENT)
         self.selected_label.pack(side="left")
         self.choices = {ORIGINAL: ORIGINAL, OFF: None,
-                        TYPE_TEXT: TYPE_TEXT, TYPE_COMBO: TYPE_COMBO}
+                        TYPE_TEXT: TYPE_TEXT, TYPE_COMBO: TYPE_COMBO,
+                        TYPE_TOGGLE: TYPE_TOGGLE, TYPE_MODTAP: TYPE_MODTAP,
+                        FN_CHOICE: LAYER}
         self.choices.update({describe(k): k for k in KEYS})
         self.target_box = ttk.Combobox(
-            bottom, state="disabled", width=22, values=list(self.choices))
+            bottom, state="disabled", width=26, values=list(self.choices))
         self.target_box.pack(side="left", padx=8)
         self.target_box.bind("<<ComboboxSelected>>",
                              lambda e: self.assign(self.target_box.get()))
@@ -128,15 +152,27 @@ class App:
 
     def _refresh(self):
         mapping = self.profiles[self.active]
+        for pair, var in self.socd.items():
+            var.set(SOCD + pair in mapping)
         for key in KEYS.values():
             box, text = self.canvas.find_withtag(f"key:{key.id}")
             fill, label = KEY_BG, key.label
-            if key.id in mapping:
-                target = mapping[key.id]
+            entry = self.layer.get() + key.id
+            if entry in mapping:
+                target = mapping[entry]
                 if target is None:
                     fill, label = DISABLED_BG, f"{key.label}\n✕"
                 elif target.startswith(TEXT):
                     fill, label = CHANGED_BG, f"{key.label}\n✎"
+                elif target == LAYER:
+                    fill, label = CHANGED_BG, f"{key.label}\nFn"
+                elif target.startswith(TOGGLE):
+                    other = KEYS[target[len(TOGGLE):]].label
+                    fill, label = CHANGED_BG, f"{key.label}\n⇄{other}"
+                elif target.startswith(MODTAP):
+                    tap, hold = target[len(MODTAP):].split("+")
+                    fill = CHANGED_BG
+                    label = f"{key.label}\n{KEYS[tap].label}|{KEYS[hold].label}"
                 elif target.startswith(COMBO):
                     fill, label = CHANGED_BG, f"{key.label}\n⌘"
                 else:
@@ -168,6 +204,8 @@ class App:
             self._refresh_toggle()
         with self.lock:
             pressed = self.engine.pressed()
+            held = self.engine.tick()
+        self._send(held)
         if pressed != self.shown_pressed:
             for key_id in pressed | self.shown_pressed:
                 box = self.canvas.find_withtag(f"key:{key_id}")[0]
@@ -194,13 +232,14 @@ class App:
         self.selected = key_id
         mapping = self.profiles[self.active]
         self.selected_label.configure(text=f"{describe(key_id)} ahora es:")
-        target = mapping.get(key_id, ORIGINAL)
+        target = mapping.get(self.layer.get() + key_id, ORIGINAL)
         self.target_box.configure(state="readonly")
         self.target_box.set(self._name_of(target))
         self._refresh()
 
     def _name_of(self, target):
-        if isinstance(target, str) and target.startswith((TEXT, COMBO)):
+        if isinstance(target, str) and target.startswith(
+                (TEXT, COMBO, TOGGLE, MODTAP)):
             return target
         return next(n for n, v in self.choices.items() if v == target)
 
@@ -209,6 +248,13 @@ class App:
             text = simpledialog.askstring(
                 "Texto", "Texto que escribirá la tecla:", parent=self.root)
             return TEXT + text[:500] if text else ORIGINAL
+        if choice == TYPE_TOGGLE:
+            key = self._ask_key("Tecla que se queda pulsada (ej. Shift):")
+            return TOGGLE + key if key else ORIGINAL
+        if choice == TYPE_MODTAP:
+            tap = self._ask_key("Al TOCAR envía (ej. Esc):")
+            hold = tap and self._ask_key("Al MANTENER envía (ej. Ctrl):")
+            return f"{MODTAP}{tap}+{hold}" if hold else ORIGINAL
         text = simpledialog.askstring(
             "Atajo", "Teclas unidas con +, por ejemplo Ctrl+Shift+Esc:",
             parent=self.root)
@@ -219,19 +265,45 @@ class App:
             messagebox.showerror("Overkey", "No reconozco alguna de las teclas.")
         return combo or ORIGINAL
 
+    def _ask_key(self, question):
+        text = simpledialog.askstring("Overkey", question, parent=self.root)
+        if not text:
+            return None
+        key = parse_key(text)
+        if not key:
+            messagebox.showerror("Overkey", "No reconozco esa tecla.")
+        return key
+
+    def change_layer(self):
+        if self.selected:
+            self.select(self.selected)
+        else:
+            self._refresh()
+
+    def set_socd(self, pair):
+        with self.lock:
+            mapping = self.profiles[self.active]
+            if self.socd[pair].get():
+                mapping[SOCD + pair] = "si"
+            else:
+                mapping.pop(SOCD + pair, None)
+        self._save()
+
     def assign(self, choice):
         if not self.selected:
             return
         target = self.choices[choice]
-        if target in (TYPE_TEXT, TYPE_COMBO):
+        if target in ASKED:
             target = self._ask_macro(target)
         with self.lock:
             mapping = self.profiles[self.active]
-            if target in (ORIGINAL, self.selected):
-                mapping.pop(self.selected, None)
+            entry = self.layer.get() + self.selected
+            unchanged = target == self.selected and not self.layer.get()
+            if target == ORIGINAL or unchanged:
+                mapping.pop(entry, None)
             else:
-                mapping[self.selected] = target
-        self.target_box.set(self._name_of(mapping.get(self.selected, ORIGINAL)))
+                mapping[entry] = target
+        self.target_box.set(self._name_of(mapping.get(entry, ORIGINAL)))
         self._save()
 
     def reset(self):
@@ -249,7 +321,8 @@ class App:
     def _switch(self, name):
         with self.lock:
             self.active = name
-            self.engine.mapping = self.profiles[name]
+            release = self.engine.switch(self.profiles[name])
+        self._send(release)
         if self.selected:
             self.select(self.selected)
         else:
@@ -292,8 +365,7 @@ class App:
                 release = self.engine.stop()
             else:
                 release, self.engine.enabled = [], True
-        if self.hook:
-            self.hook.send(release)
+        self._send(release)
         self._refresh_toggle()
 
     def _save(self):
@@ -303,11 +375,15 @@ class App:
             messagebox.showerror("Overkey", f"No se pudo guardar:\n{error}")
         self._refresh()
 
+    def _send(self, events):
+        if self.hook and events:
+            self.hook.send(events)
+
     def close(self):
         with self.lock:
             release = self.engine.stop()
+        self._send(release)
         if self.hook:
-            self.hook.send(release)
             self.hook.stop()
         self.root.destroy()
 

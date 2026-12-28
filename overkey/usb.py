@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 LOW_SPEED, FULL_SPEED, HIGH_SPEED = 0, 1, 2
 RATES = (125, 250, 500, 1000)
+DEVELOPER_RATES = (2000, 4000, 8000)
 
 
 class Keyboard(NamedTuple):
@@ -47,8 +48,11 @@ def keyboard_interval(config):
     return min(found) if found else None
 
 
-def advice(native_hz, wanted_hz):
+def advice(native_hz, wanted_hz, speed=FULL_SPEED):
     """Devuelve (nivel, texto) para la tasa que se quiere usar."""
+    if wanted_hz > 1000 and speed < HIGH_SPEED:
+        return "peligro", (f"Tu teclado no puede llegar a {wanted_hz} Hz: su "
+                           "conexión USB tiene un máximo de 1000 Hz.")
     if wanted_hz <= native_hz:
         return "ok", f"{wanted_hz} Hz está dentro de lo que declara tu teclado."
     text = (f"Tu teclado declara {native_hz} Hz nativos, así que {wanted_hz} Hz "

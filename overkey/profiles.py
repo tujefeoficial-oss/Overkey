@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from .keys import KEYS, is_target
+from .keys import is_entry
 
 DEFAULT_NAME = "Predeterminado"
 
@@ -17,7 +17,7 @@ def default_path():
 def _clean(mapping):
     return {
         source: target for source, target in mapping.items()
-        if source in KEYS and is_target(target)
+        if is_entry(source, target)
     }
 
 
