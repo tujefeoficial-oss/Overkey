@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overkey import profiles
+from overkey import profiles, usb
 from overkey.engine import ALTGR_FAKE_CTRL, Engine
-from overkey.keys import BY_CODE, KEYS
+from overkey.keys import BY_CODE, KEYS, parse_combo
 
 
 def engine(mapping):
@@ -59,6 +59,40 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(engine({}).handle(ALTGR_FAKE_CTRL, False, True)[0])
 
 
+class MacroTests(unittest.TestCase):
+    def test_combo_runs_once(self):
+        e = engine({"A": parse_combo("Ctrl+C")})
+        self.assertEqual(press(e, "A")[1], [
+            ("CtrlIzq", True), ("C", True), ("C", False), ("CtrlIzq", False)])
+        self.assertEqual(press(e, "A"), (True, []))       # autorrepetición
+        self.assertEqual(press(e, "A", False), (True, []))
+
+    def test_text_and_unknown_combo(self):
+        e = engine({"A": "texto:hola"})
+        self.assertEqual(press(e, "A")[1], [("texto:hola", True)])
+        self.assertEqual(e.stop(), [])
+        self.assertIsNone(parse_combo("Ctrl+NoExiste"))
+
+
+class UsbTests(unittest.TestCase):
+    def test_effective_rate(self):
+        self.assertEqual(usb.effective_hz(usb.LOW_SPEED, 1), 125)
+        self.assertEqual(usb.effective_hz(usb.FULL_SPEED, 10), 125)
+        self.assertEqual(usb.effective_hz(usb.FULL_SPEED, 1), 1000)
+        self.assertEqual(usb.effective_hz(usb.HIGH_SPEED, 4), 1000)
+
+    def test_finds_keyboard_interface(self):
+        mouse = bytes([9, 4, 0, 0, 1, 3, 1, 2, 0, 7, 5, 0x81, 3, 8, 0, 1])
+        keyboard = bytes([9, 4, 1, 0, 1, 3, 1, 1, 0, 7, 5, 0x82, 3, 8, 0, 4])
+        self.assertIsNone(usb.keyboard_interval(mouse))
+        self.assertEqual(usb.keyboard_interval(mouse + keyboard), 4)
+
+    def test_advice(self):
+        self.assertEqual(usb.advice(125, 1000)[0], "peligro")
+        self.assertEqual(usb.advice(125, 500)[0], "aviso")
+        self.assertEqual(usb.advice(1000, 1000)[0], "ok")
+
+
 class ProfileTests(unittest.TestCase):
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -66,6 +100,15 @@ class ProfileTests(unittest.TestCase):
             data = {"Juego": {"A": "B", "WinIzq": None}}
             profiles.save(path, data, "Juego")
             self.assertEqual(profiles.load(path), (data, "Juego"))
+
+    def test_macros_and_apps_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "p.json"
+            data = {"Juego": {"A": "texto:gg", "B": "atajo:CtrlIzq+C"}}
+            profiles.save(path, data, "Juego", {"cs2.exe": "Juego"})
+            self.assertEqual(profiles.load(path)[0], data)
+            self.assertEqual(profiles.load_apps(path, data),
+                             {"cs2.exe": "Juego"})
 
     def test_damaged_file_is_kept(self):
         with tempfile.TemporaryDirectory() as folder:

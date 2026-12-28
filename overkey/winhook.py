@@ -4,7 +4,7 @@ import ctypes
 import threading
 from ctypes import wintypes
 
-from .keys import KEYS
+from .keys import KEYS, TEXT
 
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
@@ -14,6 +14,7 @@ LLKHF_INJECTED = 0x10
 INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
 KEYEVENTF_SCANCODE = 0x0008
 VK_NUMLOCK = 0x90
 
@@ -95,13 +96,26 @@ class KeyboardHook:
 
     def send(self, events):
         for key_id, is_down in events:
+            if key_id.startswith(TEXT):
+                self._type(key_id[len(TEXT):])
+                continue
             key = KEYS[key_id]
             flags = 0 if is_down else KEYEVENTF_KEYUP
             if key.extended:
                 flags |= KEYEVENTF_EXTENDEDKEY
-            item = INPUT(type=INPUT_KEYBOARD)
-            item.ki = KEYBDINPUT(0, key.scan, flags | KEYEVENTF_SCANCODE, 0, 0)
-            self.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+            self._input(key.scan, flags | KEYEVENTF_SCANCODE)
+
+    def _type(self, text):
+        data = text.encode("utf-16-le")
+        for i in range(0, len(data), 2):
+            unit = int.from_bytes(data[i:i + 2], "little")
+            self._input(unit, KEYEVENTF_UNICODE)
+            self._input(unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+
+    def _input(self, scan, flags):
+        item = INPUT(type=INPUT_KEYBOARD)
+        item.ki = KEYBDINPUT(0, scan, flags, 0, 0)
+        self.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
 
     def _callback(self, code, wparam, lparam):
         if code == 0:

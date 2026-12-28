@@ -2,11 +2,17 @@
 
 Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
 
-## Qué hace la versión 0.1
+## Qué hace la versión 0.2
 
 - Teclado en pantalla: clic en una tecla y eliges su nueva función.
 - Desactivar teclas (por ejemplo, la de Windows al jugar).
 - Varios perfiles, guardados en `%APPDATA%\Overkey`.
+- Macros: una tecla escribe un texto o lanza un atajo (Ctrl+C, etc.).
+- Perfil automático según el juego o programa que tengas delante.
+- Probador de teclas: ilumina lo que pulsas y cuenta cuántas detecta a la vez.
+- Polling rate: lee la tasa nativa de tu teclado USB, avisa de los riesgos y
+  explica cómo cambiarla con [hidusbf](https://github.com/LordOfMice/hidusbf).
+  Overkey **no** cambia la tasa por sí mismo.
 - Atajo de emergencia: **Ctrl + Alt + F12** desactiva el programa.
 
 ## Cómo usarlo
@@ -29,7 +35,6 @@ Para ejecutarlo desde el código (Python 3.10 o superior): `python main.py`.
 
 ## Pendiente
 
-- [ ] Macros y capas
-- [ ] Cambio de perfil según el juego
-- [ ] Medidor de polling rate
-- [ ] Cambio de polling rate
+- [ ] Capas
+- [ ] Macros con pausas
+- [ ] Medir el polling rate real

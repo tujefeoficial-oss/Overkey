@@ -64,6 +64,32 @@ KEYS = {key.id: key for row in ROWS for key in row if isinstance(key, Key)}
 BY_CODE = {(key.scan, key.extended): key for key in KEYS.values()}
 
 
+TEXT, COMBO = "texto:", "atajo:"
+ALIASES = {"ctrl": "CtrlIzq", "control": "CtrlIzq", "shift": "ShiftIzq",
+           "alt": "AltIzq", "win": "WinIzq", "altgr": "AltGr"}
+
+
+def parse_combo(text):
+    """'Ctrl+C' -> 'atajo:CtrlIzq+C'; None si alguna tecla no existe."""
+    names = {key_id.lower(): key_id for key_id in KEYS}
+    names.update(ALIASES)
+    parts = [names.get(part.strip().lower()) for part in text.split("+")]
+    return None if None in parts else COMBO + "+".join(parts)
+
+
+def is_target(target):
+    """¿Es un destino válido para una tecla?"""
+    if target is None:
+        return True
+    if not isinstance(target, str):
+        return False
+    if target.startswith(TEXT):
+        return len(target) > len(TEXT)
+    if target.startswith(COMBO):
+        return all(part in KEYS for part in target[len(COMBO):].split("+"))
+    return target in KEYS
+
+
 def describe(key_id):
     """Nombre sin ambigüedades para listas (hay dos Shift, dos Ctrl...)."""
     key = KEYS[key_id]

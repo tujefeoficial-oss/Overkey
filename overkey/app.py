@@ -1,25 +1,34 @@
 """Ventana principal."""
 
+import ntpath
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import __version__, profiles
 from .engine import Engine
-from .keys import KEYS, ROWS, Key, describe
+from .keys import COMBO, KEYS, ROWS, TEXT, Key, describe, parse_combo
+from .polling import PollingWindow
 
 UNIT = 48
 BG, KEY_BG, KEY_FG = "#14161c", "#262a35", "#e8eaf0"
 CHANGED_BG, DISABLED_BG, ACCENT = "#7c5cff", "#8a2f3c", "#35d0ff"
 ORIGINAL, OFF = "(original)", "(desactivada)"
+TYPE_TEXT, TYPE_COMBO = "(escribir un texto…)", "(atajo, ej. Ctrl+C…)"
+PRESSED = "#4ade80"
 
 
 class App:
-    def __init__(self, root, path=None, hook_class=None):
+    def __init__(self, root, path=None, hook_class=None, reader=None):
         self.root = root
         self.path = path or profiles.default_path()
         self.profiles, self.active = profiles.load(self.path)
+        self.apps = profiles.load_apps(self.path, self.profiles)
+        self.base = self.active      # perfil elegido a mano
+        self.reader = reader
+        self.most_pressed = 0
+        self.shown_pressed = set()
         self.engine = Engine()
         self.engine.mapping = self.profiles[self.active]
         self.lock = threading.Lock()
@@ -37,6 +46,8 @@ class App:
             self.hook.start()
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._watch()
+        if reader:
+            self._follow()
 
     # --- Interfaz -----------------------------------------------------
     def _build(self):
@@ -74,15 +85,29 @@ class App:
         self.selected_label = tk.Label(
             bottom, text="Haz clic en una tecla", bg=BG, fg=ACCENT)
         self.selected_label.pack(side="left")
-        self.choices = {ORIGINAL: ORIGINAL, OFF: None}
+        self.choices = {ORIGINAL: ORIGINAL, OFF: None,
+                        TYPE_TEXT: TYPE_TEXT, TYPE_COMBO: TYPE_COMBO}
         self.choices.update({describe(k): k for k in KEYS})
         self.target_box = ttk.Combobox(
-            bottom, state="disabled", width=18, values=list(self.choices))
+            bottom, state="disabled", width=22, values=list(self.choices))
         self.target_box.pack(side="left", padx=8)
         self.target_box.bind("<<ComboboxSelected>>",
                              lambda e: self.assign(self.target_box.get()))
         ttk.Button(bottom, text="Restaurar todo",
                    command=self.reset).pack(side="right")
+
+        tools = tk.Frame(self.root, bg=BG)
+        tools.pack(fill="x", padx=12, pady=(0, 6))
+        ttk.Button(tools, text="Polling rate",
+                   command=lambda: PollingWindow(self.root)).pack(side="left")
+        ttk.Button(tools, text="Vincular a un juego…",
+                   command=self.link_app).pack(side="left", padx=4)
+        ttk.Button(tools, text="Quitar vínculos",
+                   command=self.unlink_apps).pack(side="left")
+        self.tester_label = tk.Label(tools, bg=BG, fg=PRESSED)
+        self.tester_label.pack(side="right")
+        self.links_label = tk.Label(self.root, bg=BG, fg="#8b90a0")
+        self.links_label.pack()
 
         tk.Label(self.root, bg=BG, fg="#8b90a0",
                  text="Emergencia: Ctrl + Alt + F12 desactiva Overkey"
@@ -110,6 +135,10 @@ class App:
                 target = mapping[key.id]
                 if target is None:
                     fill, label = DISABLED_BG, f"{key.label}\n✕"
+                elif target.startswith(TEXT):
+                    fill, label = CHANGED_BG, f"{key.label}\n✎"
+                elif target.startswith(COMBO):
+                    fill, label = CHANGED_BG, f"{key.label}\n⌘"
                 else:
                     fill = CHANGED_BG
                     label = f"{key.label}\n→{KEYS[target].label}"
@@ -117,6 +146,11 @@ class App:
                 box, fill=fill,
                 outline=ACCENT if key.id == self.selected else fill)
             self.canvas.itemconfigure(text, text=label)
+        self.shown_pressed = set()   # para volver a pintar el probador
+        linked = [app for app, name in self.apps.items() if name == self.active]
+        self.links_label.configure(
+            text=f"Este perfil se activa con: {', '.join(linked)}"
+            if linked else "")
         self.profile_box.configure(values=list(self.profiles))
         self.profile_box.set(self.active)
         self._refresh_toggle()
@@ -129,10 +163,31 @@ class App:
             bg=ACCENT if on else KEY_BG, fg=BG if on else KEY_FG)
 
     def _watch(self):
-        """Refleja en la ventana el atajo de emergencia."""
+        """Refleja el atajo de emergencia y las teclas pulsadas."""
         if self.engine.enabled != self.shown_enabled:
             self._refresh_toggle()
-        self.root.after(200, self._watch)
+        with self.lock:
+            pressed = self.engine.pressed()
+        if pressed != self.shown_pressed:
+            for key_id in pressed | self.shown_pressed:
+                box = self.canvas.find_withtag(f"key:{key_id}")[0]
+                fill = self.canvas.itemcget(box, "fill")
+                edge = ACCENT if key_id == self.selected else fill
+                self.canvas.itemconfigure(
+                    box, outline=PRESSED if key_id in pressed else edge)
+            self.shown_pressed = pressed
+            self.most_pressed = max(self.most_pressed, len(pressed))
+            self.tester_label.configure(
+                text=f"Pulsadas: {len(pressed)}  ·  máximo: "
+                     f"{self.most_pressed}")
+        self.root.after(50, self._watch)
+
+    def _follow(self):
+        """Cambia de perfil según el programa que está delante."""
+        name = self.apps.get(self.reader(), self.base)
+        if name != self.active:
+            self._switch(name)
+        self.root.after(500, self._follow)
 
     # --- Acciones -----------------------------------------------------
     def select(self, key_id):
@@ -141,20 +196,42 @@ class App:
         self.selected_label.configure(text=f"{describe(key_id)} ahora es:")
         target = mapping.get(key_id, ORIGINAL)
         self.target_box.configure(state="readonly")
-        self.target_box.set(
-            next(n for n, v in self.choices.items() if v == target))
+        self.target_box.set(self._name_of(target))
         self._refresh()
+
+    def _name_of(self, target):
+        if isinstance(target, str) and target.startswith((TEXT, COMBO)):
+            return target
+        return next(n for n, v in self.choices.items() if v == target)
+
+    def _ask_macro(self, choice):
+        if choice == TYPE_TEXT:
+            text = simpledialog.askstring(
+                "Texto", "Texto que escribirá la tecla:", parent=self.root)
+            return TEXT + text[:500] if text else ORIGINAL
+        text = simpledialog.askstring(
+            "Atajo", "Teclas unidas con +, por ejemplo Ctrl+Shift+Esc:",
+            parent=self.root)
+        if not text:
+            return ORIGINAL
+        combo = parse_combo(text)
+        if not combo:
+            messagebox.showerror("Overkey", "No reconozco alguna de las teclas.")
+        return combo or ORIGINAL
 
     def assign(self, choice):
         if not self.selected:
             return
         target = self.choices[choice]
+        if target in (TYPE_TEXT, TYPE_COMBO):
+            target = self._ask_macro(target)
         with self.lock:
             mapping = self.profiles[self.active]
             if target in (ORIGINAL, self.selected):
                 mapping.pop(self.selected, None)
             else:
                 mapping[self.selected] = target
+        self.target_box.set(self._name_of(mapping.get(self.selected, ORIGINAL)))
         self._save()
 
     def reset(self):
@@ -165,11 +242,29 @@ class App:
         self._save()
 
     def use(self, name):
+        self.base = name
+        self._switch(name)
+        self._save()
+
+    def _switch(self, name):
         with self.lock:
             self.active = name
             self.engine.mapping = self.profiles[name]
         if self.selected:
             self.select(self.selected)
+        else:
+            self._refresh()
+
+    def link_app(self):
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Elige el .exe del juego o programa",
+            filetypes=[("Programas", "*.exe")])
+        if path:
+            self.apps[ntpath.basename(path).lower()] = self.active
+            self._save()
+
+    def unlink_apps(self):
+        self.apps = {a: p for a, p in self.apps.items() if p != self.active}
         self._save()
 
     def new_profile(self):
@@ -187,6 +282,8 @@ class App:
             return
         if messagebox.askyesno("Overkey", f"¿Borrar «{self.active}»?"):
             del self.profiles[self.active]
+            self.apps = {a: p for a, p in self.apps.items()
+                         if p in self.profiles}
             self.use(next(iter(self.profiles)))
 
     def toggle(self):
@@ -201,7 +298,7 @@ class App:
 
     def _save(self):
         try:
-            profiles.save(self.path, self.profiles, self.active)
+            profiles.save(self.path, self.profiles, self.base, self.apps)
         except OSError as error:
             messagebox.showerror("Overkey", f"No se pudo guardar:\n{error}")
         self._refresh()
@@ -219,9 +316,11 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if sys.platform != "win32":
         sys.exit("Overkey solo funciona en Windows.")
+    from .foreground import make_reader
     from .winhook import KeyboardHook
     root = tk.Tk()
-    app = App(root, hook_class=KeyboardHook)
+    app = App(root, hook_class=KeyboardHook, reader=make_reader())
     if "--selftest" in argv:   # lo usa GitHub para comprobar que arranca
+        PollingWindow(root)
         root.after(1000, app.close)
     root.mainloop()
