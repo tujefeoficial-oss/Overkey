@@ -6,7 +6,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import __version__, profiles
+from . import __version__, profiles, startup
 from .engine import Engine
 from .keys import (COMBO, FN, KEYS, LAYER, MODTAP, ROWS, SOCD, SOCD_PAIRS,
                    TEXT, TOGGLE, Key, describe, parse_combo, parse_key)
@@ -24,13 +24,17 @@ PRESSED = "#4ade80"
 
 
 class App:
-    def __init__(self, root, path=None, hook_class=None, reader=None):
+    def __init__(self, root, path=None, hook_class=None, reader=None,
+                 autostart=None, restore=False):
         self.root = root
         self.path = path or profiles.default_path()
         self.profiles, self.active = profiles.load(self.path)
         self.apps = profiles.load_apps(self.path, self.profiles)
         self.base = self.active      # perfil elegido a mano
         self.reader = reader
+        self.autostart = autostart   # función que escribe en el registro
+        self.settings_path = profiles.Path(self.path).with_name("ajustes.json")
+        self.settings = startup.load_settings(self.settings_path)
         self.most_pressed = 0
         self.shown_pressed = set()
         self.engine = Engine()
@@ -49,6 +53,10 @@ class App:
             self.hook = hook_class(self.engine, self.lock)
             self.hook.start()
         root.protocol("WM_DELETE_WINDOW", self.close)
+        if autostart:
+            self.apply_autostart()   # también actualiza la ruta del .exe
+        if restore and self.settings["enabled"]:
+            self.toggle()
         self._watch()
         if reader:
             self._follow()
@@ -134,6 +142,12 @@ class App:
         self.tester_label.pack(side="right")
         self.links_label = tk.Label(self.root, bg=BG, fg="#8b90a0")
         self.links_label.pack()
+
+        self.autostart_var = tk.BooleanVar(value=self.settings["autostart"])
+        tk.Checkbutton(
+            self.root, text="Iniciar con Windows", variable=self.autostart_var,
+            command=self.change_autostart, bg=BG, fg=KEY_FG, selectcolor=BG,
+            activebackground=BG, activeforeground=KEY_FG).pack()
 
         tk.Label(self.root, bg=BG, fg="#8b90a0",
                  text="Emergencia: Ctrl + Alt + F12 desactiva Overkey"
@@ -252,6 +266,7 @@ class App:
         """Refleja el atajo de emergencia y las teclas pulsadas."""
         if self.engine.enabled != self.shown_enabled:
             self._refresh_toggle()
+            self._remember_enabled()
         with self.lock:
             pressed = self.engine.pressed()
             held = self.engine.tick()
@@ -417,6 +432,30 @@ class App:
                 release, self.engine.enabled = [], True
         self._send(release)
         self._refresh_toggle()
+        self._remember_enabled()
+
+    def change_autostart(self):
+        self.settings["autostart"] = self.autostart_var.get()
+        self._save_settings()
+        if self.autostart:
+            self.apply_autostart()
+
+    def apply_autostart(self):
+        try:
+            self.autostart(self.settings["autostart"])
+        except OSError as error:
+            messagebox.showerror(
+                "Overkey", f"No se pudo cambiar el inicio:\n{error}")
+
+    def _remember_enabled(self):
+        self.settings["enabled"] = self.engine.enabled
+        self._save_settings()
+
+    def _save_settings(self):
+        try:
+            startup.save_settings(self.settings_path, self.settings)
+        except OSError:
+            pass                     # no es grave: se usan los de siempre
 
     def _save(self):
         try:
@@ -444,9 +483,24 @@ def main(argv=None):
         sys.exit("Overkey solo funciona en Windows.")
     from .foreground import make_reader
     from .winhook import KeyboardHook
+    testing = "--selftest" in argv   # lo usa GitHub para ver que arranca
+    if not testing and startup.already_running():
+        if startup.FLAG not in argv:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo(
+                "Overkey", "Overkey ya está abierto. Míralo en la barra de "
+                           "tareas.")
+            root.destroy()
+        return
     root = tk.Tk()
-    app = App(root, hook_class=KeyboardHook, reader=make_reader())
-    if "--selftest" in argv:   # lo usa GitHub para comprobar que arranca
+    boot = startup.FLAG in argv
+    app = App(root, hook_class=KeyboardHook, reader=make_reader(),
+              autostart=None if testing else startup.set_autostart,
+              restore=boot)
+    if boot:
+        root.iconify()
+    if testing:
         PollingWindow(root)
         root.after(1000, app.close)
     root.mainloop()

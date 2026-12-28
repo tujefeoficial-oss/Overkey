@@ -1,8 +1,9 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from overkey import profiles, usb
+from overkey import profiles, startup, usb
 from overkey.polling import is_developer_key
 from overkey.engine import ALTGR_FAKE_CTRL, Engine
 from overkey.keys import BY_CODE, KEYS, parse_combo
@@ -142,6 +143,33 @@ class UsbTests(unittest.TestCase):
         self.assertEqual(usb.advice(125, 1000)[0], "peligro")
         self.assertEqual(usb.advice(125, 500)[0], "aviso")
         self.assertEqual(usb.advice(1000, 1000)[0], "ok")
+
+
+class StartupTests(unittest.TestCase):
+    def test_settings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.json"
+            self.assertEqual(startup.load_settings(path),
+                             {"autostart": True, "enabled": False})
+            startup.save_settings(path, {"autostart": False, "enabled": True})
+            self.assertEqual(startup.load_settings(path),
+                             {"autostart": False, "enabled": True})
+
+    @unittest.skipUnless(sys.platform == "win32", "solo Windows")
+    def test_registry(self):
+        import winreg
+
+        def read():
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                startup.RUN_KEY) as key:
+                return winreg.QueryValueEx(key, "OverkeyPrueba")[0]
+
+        startup.set_autostart(True, "OverkeyPrueba")
+        try:
+            self.assertTrue(read().endswith(startup.FLAG))
+        finally:
+            startup.set_autostart(False, "OverkeyPrueba")
+        self.assertRaises(FileNotFoundError, read)
 
 
 class ProfileTests(unittest.TestCase):

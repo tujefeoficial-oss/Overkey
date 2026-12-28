@@ -20,6 +20,8 @@ Reasigna las teclas de cualquier teclado (mecánico o de membrana) en Windows.
   torneos lo prohíben.
 - Modo desarrollador (con clave) para elegir 2000, 4000 u 8000 Hz, y botón
   **Forzar máximo**, que abre hidusbf e indica el tope de la conexión.
+- Inicio con Windows (activado al abrirlo; se quita con la casilla). Arranca
+  minimizado y recuerda si estaba activado.
 - Atajo de emergencia: **Ctrl + Alt + F12** desactiva el programa.
 
 ## Cómo usarlo
